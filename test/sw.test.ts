@@ -38,10 +38,31 @@ describe('buildServiceWorkerSource', () => {
     expect(build([f('a.js'), f('b.js')])).toBe(build([f('b.js'), f('a.js')]));
   });
 
-  it('自アプリ接頭辞のキャッシュだけを削除し、他アプリのキャッシュは残す', () => {
+  it('自アプリの古い版のキャッシュだけを削除し、他アプリのキャッシュは残す', async () => {
     const src = build([f('a.js')]);
-    expect(src).toContain("const CACHE_PREFIX = 'my-app-';");
-    expect(src).toContain('k.startsWith(CACHE_PREFIX) && k !== CACHE');
+    const current = `my-app-${cacheName(src)}`;
+    // 生成した Service Worker を、activate だけ動かして確かめる
+    type Handler = (event: { waitUntil: (p: Promise<unknown>) => void }) => void;
+    const handlers = new Map<string, Handler>();
+    const deleted: string[] = [];
+    const keys = [
+      current,
+      'my-app-0123abcd', // 自分の古い版 → 消す
+      'my-app-admin-89abcdef', // 接頭辞が包含関係にある別アプリ → 残す
+      'my-app-runtime', // 版の形でない → 残す
+      'other-0123abcd', // 別アプリ → 残す
+    ];
+    const self = {
+      addEventListener: (type: string, handler: Handler) => handlers.set(type, handler),
+      clients: { claim: async () => undefined },
+      location: { origin: 'https://example.test' },
+    };
+    const caches = { keys: async () => keys, delete: async (key: string) => deleted.push(key) };
+    new Function('self', 'caches', src)(self, caches);
+    let done: Promise<unknown> = Promise.resolve();
+    handlers.get('activate')?.({ waitUntil: (p) => (done = p) });
+    await done;
+    expect(deleted).toEqual(['my-app-0123abcd']);
   });
 
   it('Vary とクエリを無視してキャッシュを引く', () => {
