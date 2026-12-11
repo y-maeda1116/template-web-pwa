@@ -1,0 +1,81 @@
+name: Reusable TypeScript Security
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: "Node.js version to use"
+        required: false
+        type: string
+        default: "24"
+      package-manager:
+        description: "Package manager (npm or yarn)"
+        required: false
+        type: string
+        default: "npm"
+      eslint-config:
+        description: "Path to ESLint flat config (repo-relative). Empty = auto-discover the repo's eslint.config.* (recommended; extend configs/eslint.config.base.mjs there)"
+        required: false
+        type: string
+        default: ""
+      eslint-target:
+        description: "Files or directories for ESLint to check"
+        required: false
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  ts-security:
+    name: TypeScript Security Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: |
+          if [ "$PACKAGE_MANAGER" = "yarn" ]; then
+            yarn install --frozen-lockfile
+          else
+            npm ci
+          fi
+
+      - name: Run npm audit
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        run: |
+          if [ "$PACKAGE_MANAGER" = "yarn" ]; then
+            # yarn v1: npm 側と同じく high 以上で失敗させる
+            yarn audit --level high
+          else
+            npm audit --audit-level=high
+          fi
+
+      # ESLint 9+ は flat config のみ。--config 未指定ならリポの eslint.config.* を使う。
+      - name: Run ESLint security check
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          ESLINT_CONFIG: ${{ inputs.eslint-config }}
+          ESLINT_TARGET: ${{ inputs.eslint-target }}
+        run: |
+          args=()
+          if [ -n "$ESLINT_CONFIG" ]; then
+            args+=(--config "$ESLINT_CONFIG")
+          fi
+          # eslint-target は空白区切りで複数指定可
+          read -r -a targets <<< "$ESLINT_TARGET"
+          if [ "$PACKAGE_MANAGER" = "yarn" ]; then
+            yarn eslint "${args[@]}" "${targets[@]}"
+          else
+            npx --no-install eslint "${args[@]}" "${targets[@]}"
+          fi
