@@ -28,8 +28,10 @@ function fnv1a(parts: readonly (string | Uint8Array)[]): string {
  *
  * - キャッシュ名に全ファイルの内容のハッシュを入れる。内容が 1 バイトでも変わると
  *   キャッシュ名が変わり、古いキャッシュは activate で削除される（更新が届かない事故を防ぐ）。
- * - 削除するのは cachePrefix で始まるキャッシュだけ。user.github.io のように同じオリジンに
- *   複数のアプリがあっても、他のアプリのキャッシュは消さない。
+ * - 削除するのは「cachePrefix + 8 桁の 16 進数」の形のキャッシュだけ。user.github.io のように
+ *   同じオリジンに複数のアプリがあっても、他のアプリのキャッシュは消さない。接頭辞で始まる
+ *   だけで消すと、habit- と habit-tracker- のように接頭辞が包含関係にあるとき、
+ *   habit-tracker- のキャッシュまで消してしまう。
  * - キャッシュは URL だけで引く（クエリと Vary を無視する）。配信サーバーのヘッダーに
  *   左右されず、オフラインで確実に読み込めるようにする。
  * - base: './' の相対パスで動くよう、キャッシュ対象は sw.js からの相対 URL にする。
@@ -46,6 +48,8 @@ export function buildServiceWorkerSource(
   const urls = ['./', ...sorted.map((f) => f.path).filter((p) => p !== 'index.html')];
   return `const CACHE_PREFIX = '${cachePrefix}';
 const CACHE = CACHE_PREFIX + '${version}';
+// このアプリの版のキャッシュ名。接頭辞は英小文字・数字・ハイフンだけなので、そのまま正規表現に使える
+const OWN_CACHE = new RegExp('^' + CACHE_PREFIX + '[0-9a-f]{8}$');
 const PRECACHE = ${JSON.stringify(urls)};
 // 事前キャッシュは URL だけで引く。サーバーが Vary を返すと (例: Vary: Origin)、
 // ヘッダーの違いでキャッシュに当たらず、オフラインで読み込めなくなるため無視する。
@@ -61,7 +65,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => OWN_CACHE.test(k) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
