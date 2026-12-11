@@ -30,6 +30,8 @@ function fnv1a(parts: readonly (string | Uint8Array)[]): string {
  *   キャッシュ名が変わり、古いキャッシュは activate で削除される（更新が届かない事故を防ぐ）。
  * - 削除するのは cachePrefix で始まるキャッシュだけ。user.github.io のように同じオリジンに
  *   複数のアプリがあっても、他のアプリのキャッシュは消さない。
+ * - キャッシュは URL だけで引く（クエリと Vary を無視する）。配信サーバーのヘッダーに
+ *   左右されず、オフラインで確実に読み込めるようにする。
  * - base: './' の相対パスで動くよう、キャッシュ対象は sw.js からの相対 URL にする。
  */
 export function buildServiceWorkerSource(
@@ -45,6 +47,9 @@ export function buildServiceWorkerSource(
   return `const CACHE_PREFIX = '${cachePrefix}';
 const CACHE = CACHE_PREFIX + '${version}';
 const PRECACHE = ${JSON.stringify(urls)};
+// 事前キャッシュは URL だけで引く。サーバーが Vary を返すと (例: Vary: Origin)、
+// ヘッダーの違いでキャッシュに当たらず、オフラインで読み込めなくなるため無視する。
+const MATCH = { ignoreSearch: true, ignoreVary: true };
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -67,14 +72,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches
       .open(CACHE)
-      .then((cache) => cache.match(request, { ignoreSearch: true }))
+      .then((cache) => cache.match(request, MATCH))
       .then((hit) => {
         if (hit) return hit;
         return fetch(request).catch(() =>
           request.mode === 'navigate'
             ? caches
                 .open(CACHE)
-                .then((cache) => cache.match('./'))
+                .then((cache) => cache.match('./', MATCH))
                 .then((page) => page ?? Response.error())
             : Response.error(),
         );

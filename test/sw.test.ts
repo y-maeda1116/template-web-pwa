@@ -44,6 +44,13 @@ describe('buildServiceWorkerSource', () => {
     expect(src).toContain('k.startsWith(CACHE_PREFIX) && k !== CACHE');
   });
 
+  it('Vary とクエリを無視してキャッシュを引く', () => {
+    const src = build([f('a.js')]);
+    expect(src).toContain('const MATCH = { ignoreSearch: true, ignoreVary: true };');
+    expect(src).toContain('cache.match(request, MATCH)');
+    expect(src).toContain("cache.match('./', MATCH)");
+  });
+
   it('不正な接頭辞は拒否する', () => {
     expect(() => buildServiceWorkerSource([f('a.js')], "x'; alert(1); '")).toThrow();
     expect(() => buildServiceWorkerSource([f('a.js')], 'no-trailing-hyphen')).toThrow();
