@@ -27,7 +27,8 @@ npm run typecheck && npm run lint && npm test && npm run build && npm run e2e
 ## GitHub Actions
 
 - `uses:` はコミット SHA でピン留めする（CI の Workflow Lint が検査する）
-- `reusable-*.yml`・`configs/eslint.config.base.mjs`・`scripts/apply-security.sh`・`CODEOWNERS` は security-base から同期される。直すときは security-base 側を直す
+- 共通ワークフロー（`reusable-*.yml`）は security-base のものをタグの SHA で固定して呼ぶ。新しい版が出ると Dependabot が PR を出す
+- `configs/eslint.config.base.mjs`・`scripts/apply-security.sh`・`CODEOWNERS` は security-base から同期される。直すときは security-base 側を直す
 
 ## コミット規約
 
