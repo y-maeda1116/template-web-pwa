@@ -3,7 +3,7 @@
 // 別途の検証で確かめた性質を、生成した sw.js そのものに対して確かめる。
 //  1. 自分の古い版（接頭辞 + 8 桁の 16 進数）のキャッシュは消す
 //  2. 同じオリジンの他アプリのキャッシュは消さない（接頭辞が包含関係にあっても）
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { buildServiceWorkerSource } from '../vite-plugin-sw';
 
